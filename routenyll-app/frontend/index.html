@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0a10">
+    <title>Routenyll — Supply Chain Intelligence</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+
+<div class="app-shell">
+
+    <aside class="sidebar">
+        <a href="#" class="brand">
+            <div class="brand-icon"><i data-lucide="boxes"></i></div>
+            <span>routenyll<span class="brand-dot">.</span></span>
+        </a>
+
+        <div class="nav-label">WORKSPACE</div>
+        <nav class="nav-menu">
+            <a href="#" class="nav-link active">
+                <i data-lucide="layout-dashboard"></i>
+                <span>Overview</span>
+            </a>
+            <a href="#" class="nav-link">
+                <i data-lucide="package"></i>
+                <span>Batches</span>
+            </a>
+            <a href="#" class="nav-link">
+                <i data-lucide="arrow-left-right"></i>
+                <span>Transfers</span>
+            </a>
+            <a href="#" class="nav-link">
+                <i data-lucide="history"></i>
+                <span>Transaction history</span>
+            </a>
+            <a href="#" class="nav-link">
+                <i data-lucide="building-2"></i>
+                <span>Organizations</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <div class="network-card">
+                <div class="network-heading">
+                    <span class="status-dot"></span>
+                    Network status
+                </div>
+                <div class="network-value">Fabric network</div>
+                <div class="network-subtitle">Connection not verified</div>
+            </div>
+
+            <a href="#" class="nav-link">
+                <i data-lucide="settings"></i>
+                <span>Settings</span>
+            </a>
+
+            <div class="profile">
+                <div class="avatar">O1</div>
+                <div class="profile-info">
+                    <strong>Org1MSP</strong>
+                    <span>Organization admin</span>
+                </div>
+                <i data-lucide="chevron-down"></i>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div class="breadcrumb">
+                Workspace <span>/</span> <strong>Overview</strong>
+            </div>
+            <div class="topbar-actions">
+                <div class="environment">
+                    <span class="status-dot"></span>
+                    Local environment
+                </div>
+                <button class="icon-button" aria-label="Notifications">
+                    <i data-lucide="bell"></i>
+                </button>
+            </div>
+        </header>
+
+        <section class="page-content">
+
+            <div class="page-heading">
+                <div>
+                    <div class="eyebrow">SUPPLY CHAIN MANAGEMENT</div>
+                    <h1>Overview<span class="heading-period">.</span></h1>
+                    <p>Monitor your products, organizations, and supply chain activity.</p>
+                </div>
+                <button class="primary-button" id="register-button">
+                    <i data-lucide="plus"></i>
+                    Register batch
+                </button>
+            </div>
+
+            <section class="stats-grid">
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span>Total batches</span>
+                        <div class="stat-icon purple"><i data-lucide="package"></i></div>
+                    </div>
+                    <div class="stat-number">0</div>
+                    <div class="stat-description">Registered on the ledger</div>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span>Organizations</span>
+                        <div class="stat-icon blue"><i data-lucide="building-2"></i></div>
+                    </div>
+                    <div class="stat-number">0</div>
+                    <div class="stat-description">Connected organizations</div>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span>Custody transfers</span>
+                        <div class="stat-icon cyan"><i data-lucide="arrow-left-right"></i></div>
+                    </div>
+                    <div class="stat-number">0</div>
+                    <div class="stat-description">Recorded transactions</div>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span>Network status</span>
+                        <div class="stat-icon green"><i data-lucide="activity"></i></div>
+                    </div>
+                    <div class="stat-number status-text">Unverified</div>
+                    <div class="stat-description">Awaiting backend connection</div>
+                </article>
+
+            </section>
+
+            <section class="content-grid">
+
+                <article class="panel batches-panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>Recent batches</h2>
+                            <p>Products registered on your network</p>
+                        </div>
+                        <a href="#" class="text-link">View all <i data-lucide="arrow-up-right"></i></a>
+                    </div>
+
+                    <div class="table-wrapper">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>PRODUCT</th>
+                                    <th>BATCH ID</th>
+                                    <th>ORIGIN</th>
+                                    <th>CUSTODIAN</th>
+                                    <th>STATUS</th>
+                                </tr>
+                            </thead>
+                            <tbody id="batch-table-body">
+                                <tr>
+                                    <td><div class="product-name">Organic Tea Leaves</div><small>Tea</small></td>
+                                    <td class="mono">BATCH-003</td>
+                                    <td>Kenya</td>
+                                    <td><span class="org-tag purple-tag">Org1MSP</span></td>
+                                    <td><span class="status-badge registered">Registered</span></td>
+                                </tr>
+                                <tr>
+                                    <td><div class="product-name">Fair Trade Coffee Beans</div><small>Coffee</small></td>
+                                    <td class="mono">BATCH-002</td>
+                                    <td>Org1MSP*</td>
+                                    <td><span class="org-tag purple-tag">Org1MSP</span></td>
+                                    <td><span class="status-badge registered">Registered</span></td>
+                                </tr>
+                                <tr>
+                                    <td><div class="product-name">Organic Coffee Beans</div><small>Coffee</small></td>
+                                    <td class="mono">BATCH-001</td>
+                                    <td>Colombia</td>
+                                    <td><span class="org-tag blue-tag">Org2MSP</span></td>
+                                    <td><span class="status-badge registered">Registered</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="table-note">* BATCH-002 contains an incorrect origin value from an earlier test.</p>
+                </article>
+
+                <article class="panel activity-panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>Recent activity</h2>
+                            <p>Latest custody movements</p>
+                        </div>
+                        <i data-lucide="clock-3" class="muted-icon"></i>
+                    </div>
+
+                    <div class="activity-list" id="activity-list">
+                        <p class="activity-empty">No activity recorded in this session.</p>
+                    </div>
+                </article>
+
+            </section>
+
+            <footer class="page-footer">
+                <span>ROUTENYLL <span class="footer-dot">/</span> SUPPLY CHAIN INTELLIGENCE</span>
+                <span>Powered by Hyperledger Fabric</span>
+            </footer>
+
+        </section>
+
+        <div class="modal-overlay" id="register-modal" hidden>
+            <section class="modal-card" role="dialog" aria-modal="true"
+                     aria-labelledby="register-modal-title">
+                <div class="modal-header">
+                    <div>
+                        <div class="eyebrow">SUPPLY CHAIN MANAGEMENT</div>
+                        <h2 id="register-modal-title">Register batch</h2>
+                        <p>Add a new product batch to the ledger.</p>
+                    </div>
+                    <button type="button" class="modal-close" id="close-register-modal"
+                            aria-label="Close registration form">
+                        &times;
+                    </button>
+                </div>
+
+                <form id="register-form">
+                    <label for="batch-id">Batch ID</label>
+                    <input id="batch-id" name="batchId" type="text"
+                           placeholder="e.g. BATCH-004" required maxlength="64">
+
+                    <label for="product-name">Product name</label>
+                    <input id="product-name" name="productName" type="text"
+                           placeholder="e.g. Organic Coffee Beans" required maxlength="120">
+
+                    <label for="product-origin">Origin</label>
+                    <input id="product-origin" name="origin" type="text"
+                           placeholder="e.g. Colombia" required maxlength="120">
+
+                    <p class="form-message" id="register-message"
+                       role="status" aria-live="polite"></p>
+
+                    <div class="modal-actions">
+                        <button type="button" class="secondary-button"
+                                id="cancel-register">Cancel</button>
+                        <button type="submit" class="primary-button"
+                                id="submit-register">Register batch</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+
+    </main>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

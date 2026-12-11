@@ -1,0 +1,6 @@
+
+node_modules/
+.env
+*.pem
+priv_sk
+server.key
