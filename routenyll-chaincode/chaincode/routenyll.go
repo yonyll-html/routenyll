@@ -13,51 +13,209 @@ type RoutenyllContract struct {
 	contractapi.Contract
 }
 
+type Organization struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Country   string `json:"country"`
+	OrgType   string `json:"orgType"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
 type Batch struct {
-	BatchID          string `json:"batchId"`
-	ProductName      string `json:"productName"`
-	Manufacturer     string `json:"manufacturer"`
-	CurrentCustodian string `json:"currentCustodian"`
-	Origin           string `json:"origin"`
-	Status           string `json:"status"`
-	CreatedAt        string `json:"createdAt"`
+	BatchID                 string `json:"batchId"`
+	ProductName             string `json:"productName"`
+	Manufacturer            string `json:"manufacturer,omitempty" metadata:",optional"`
+	OriginOrgID             string `json:"originOrgId"`
+	OriginOrgName           string `json:"originOrgName"`
+	CurrentCustodian        string `json:"currentCustodian"`
+	CurrentCustodianOrgID   string `json:"currentCustodianOrgId,omitempty" metadata:",optional"`
+	CurrentCustodianOrgName string `json:"currentCustodianOrgName,omitempty" metadata:",optional"`
+	Origin                  string `json:"origin"`
+	Status                  string `json:"status"`
+	CreatedAt               string `json:"createdAt"`
 }
 
 type CustodyRecord struct {
 	BatchID          string `json:"batchId"`
 	FromOrganization string `json:"fromOrganization"`
 	ToOrganization   string `json:"toOrganization"`
+	FromOrgID        string `json:"fromOrgId,omitempty"`
+	ToOrgID          string `json:"toOrgId,omitempty"`
 	Timestamp        string `json:"timestamp"`
 	TransactionID    string `json:"transactionId"`
 	Notes            string `json:"notes"`
 }
 
-// RegisterBatch registers a new product batch.
+func validOrgType(value string) bool {
+	return value == "Manufacturer" || value == "Distributor" || value == "Market"
+}
+
+func (s *RoutenyllContract) UpsertOrganization(
+	ctx contractapi.TransactionContextInterface,
+	organizationJSON string,
+) error {
+	var organization Organization
+	if err := json.Unmarshal([]byte(organizationJSON), &organization); err != nil {
+		return fmt.Errorf("invalid organization JSON: %w", err)
+	}
+
+	organization.ID = strings.TrimSpace(organization.ID)
+	organization.Name = strings.TrimSpace(organization.Name)
+	organization.Country = strings.TrimSpace(organization.Country)
+	organization.OrgType = strings.TrimSpace(organization.OrgType)
+
+	if organization.ID == "" || organization.Name == "" {
+		return fmt.Errorf("organization ID and name are required")
+	}
+	if !validOrgType(organization.OrgType) {
+		return fmt.Errorf("organization type must be Manufacturer, Distributor, or Market")
+	}
+
+	stub := ctx.GetStub()
+	key := "ORG-" + organization.ID
+
+	existingJSON, err := stub.GetState(key)
+	if err != nil {
+		return fmt.Errorf("failed to read organization: %w", err)
+	}
+
+	iterator, err := stub.GetStateByRange("ORG-", "ORG.")
+	if err != nil {
+		return fmt.Errorf("failed to check organization names: %w", err)
+	}
+	defer iterator.Close()
+
+	normalizedName := strings.ToLower(organization.Name)
+	for iterator.HasNext() {
+		entry, err := iterator.Next()
+		if err != nil {
+			return fmt.Errorf("failed to read organization entry: %w", err)
+		}
+		if entry.Key == key {
+			continue
+		}
+
+		var existing Organization
+		if err := json.Unmarshal(entry.Value, &existing); err != nil {
+			return fmt.Errorf("failed to decode existing organization: %w", err)
+		}
+		if strings.ToLower(strings.TrimSpace(existing.Name)) == normalizedName {
+			return fmt.Errorf("an organization with this name already exists")
+		}
+	}
+
+	timestamp, err := stub.GetTxTimestamp()
+	if err != nil {
+		return fmt.Errorf("failed to get transaction timestamp: %w", err)
+	}
+	now := timestamp.AsTime().UTC().Format("2006-01-02T15:04:05Z")
+
+	if existingJSON != nil {
+		var existing Organization
+		if err := json.Unmarshal(existingJSON, &existing); err != nil {
+			return fmt.Errorf("failed to decode existing organization: %w", err)
+		}
+		organization.CreatedAt = existing.CreatedAt
+	} else if organization.CreatedAt == "" {
+		organization.CreatedAt = now
+	}
+
+	organization.UpdatedAt = now
+
+	data, err := json.Marshal(organization)
+	if err != nil {
+		return fmt.Errorf("failed to serialize organization: %w", err)
+	}
+	return stub.PutState(key, data)
+}
+
+func (s *RoutenyllContract) ReadOrganization(
+	ctx contractapi.TransactionContextInterface,
+	organizationID string,
+) (*Organization, error) {
+	data, err := ctx.GetStub().GetState("ORG-" + organizationID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read organization: %w", err)
+	}
+	if data == nil {
+		return nil, fmt.Errorf("organization %s does not exist", organizationID)
+	}
+
+	var organization Organization
+	if err := json.Unmarshal(data, &organization); err != nil {
+		return nil, fmt.Errorf("failed to decode organization: %w", err)
+	}
+	return &organization, nil
+}
+
+func (s *RoutenyllContract) GetAllOrganizations(
+	ctx contractapi.TransactionContextInterface,
+) ([]*Organization, error) {
+	iterator, err := ctx.GetStub().GetStateByRange("ORG-", "ORG.")
+	if err != nil {
+		return nil, fmt.Errorf("failed to retrieve organizations: %w", err)
+	}
+	defer iterator.Close()
+
+	var organizations []*Organization
+	for iterator.HasNext() {
+		entry, err := iterator.Next()
+		if err != nil {
+			return nil, fmt.Errorf("failed to read organization: %w", err)
+		}
+
+		var organization Organization
+		if err := json.Unmarshal(entry.Value, &organization); err != nil {
+			return nil, fmt.Errorf("failed to decode organization: %w", err)
+		}
+		organizations = append(organizations, &organization)
+	}
+	return organizations, nil
+}
+
+// RegisterBatch registers a batch against a manufacturer stored on the ledger.
 func (s *RoutenyllContract) RegisterBatch(
 	ctx contractapi.TransactionContextInterface,
 	batchID string,
 	productName string,
+	originOrgID string,
 	origin string,
 ) error {
-	if batchID == "" || productName == "" || origin == "" {
-		return fmt.Errorf("batch ID, product name, and origin are required")
+	batchID = strings.TrimSpace(batchID)
+	productName = strings.TrimSpace(productName)
+	originOrgID = strings.TrimSpace(originOrgID)
+	origin = strings.TrimSpace(origin)
+
+	if batchID == "" || productName == "" || originOrgID == "" || origin == "" {
+		return fmt.Errorf("batch ID, product name, origin organization, and origin are required")
+	}
+	if strings.HasPrefix(batchID, "ORG-") {
+		return fmt.Errorf("batch IDs cannot use the reserved ORG- prefix")
 	}
 
-	existingBatch, err := ctx.GetStub().GetState(batchID)
+	existing, err := ctx.GetStub().GetState(batchID)
 	if err != nil {
 		return fmt.Errorf("failed to read ledger: %w", err)
 	}
-	if existingBatch != nil {
+	if existing != nil {
 		return fmt.Errorf("batch %s already exists", batchID)
+	}
+
+	manufacturer, err := s.ReadOrganization(ctx, originOrgID)
+	if err != nil {
+		return err
+	}
+	if manufacturer.OrgType != "Manufacturer" {
+		return fmt.Errorf("origin organization must have the Manufacturer type")
 	}
 
 	clientMSP, err := ctx.GetClientIdentity().GetMSPID()
 	if err != nil {
 		return fmt.Errorf("failed to identify registering organization: %w", err)
 	}
-
-	if clientMSP != "Org1MSP" {
-		return fmt.Errorf("only the manufacturer organization can register batches")
+	if clientMSP != "Org1MSP" && clientMSP != "Org2MSP" {
+		return fmt.Errorf("registering organization is not recognized")
 	}
 
 	timestamp, err := ctx.GetStub().GetTxTimestamp()
@@ -66,70 +224,63 @@ func (s *RoutenyllContract) RegisterBatch(
 	}
 
 	batch := Batch{
-		BatchID:          batchID,
-		ProductName:      productName,
-		Manufacturer:     clientMSP,
-		CurrentCustodian: clientMSP,
-		Origin:           origin,
-		Status:           "REGISTERED",
-		CreatedAt:        timestamp.AsTime().UTC().Format("2006-01-02T15:04:05Z"),
+		BatchID:                 batchID,
+		ProductName:             productName,
+		OriginOrgID:             manufacturer.ID,
+		OriginOrgName:           manufacturer.Name,
+		CurrentCustodian:        clientMSP,
+		CurrentCustodianOrgID:   manufacturer.ID,
+		CurrentCustodianOrgName: manufacturer.Name,
+		Origin:                  origin,
+		Status:                  "REGISTERED",
+		CreatedAt:               timestamp.AsTime().UTC().Format("2006-01-02T15:04:05Z"),
 	}
 
-	batchJSON, err := json.Marshal(batch)
+	data, err := json.Marshal(batch)
 	if err != nil {
 		return fmt.Errorf("failed to serialize batch: %w", err)
 	}
-
-	return ctx.GetStub().PutState(batchID, batchJSON)
+	return ctx.GetStub().PutState(batchID, data)
 }
 
-// ReadBatch retrieves a batch from the ledger.
 func (s *RoutenyllContract) ReadBatch(
 	ctx contractapi.TransactionContextInterface,
 	batchID string,
 ) (*Batch, error) {
-	batchJSON, err := ctx.GetStub().GetState(batchID)
+	data, err := ctx.GetStub().GetState(batchID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read batch: %w", err)
 	}
-
-	if batchJSON == nil {
+	if data == nil {
 		return nil, fmt.Errorf("batch %s does not exist", batchID)
 	}
 
 	var batch Batch
-	err = json.Unmarshal(batchJSON, &batch)
-	if err != nil {
+	if err := json.Unmarshal(data, &batch); err != nil {
 		return nil, fmt.Errorf("failed to deserialize batch: %w", err)
 	}
-
 	return &batch, nil
 }
 
-// BatchExists checks whether a batch exists on the ledger.
 func (s *RoutenyllContract) BatchExists(
 	ctx contractapi.TransactionContextInterface,
 	batchID string,
 ) (bool, error) {
-	batchJSON, err := ctx.GetStub().GetState(batchID)
+	data, err := ctx.GetStub().GetState(batchID)
 	if err != nil {
 		return false, fmt.Errorf("failed to check batch: %w", err)
 	}
-
-	return batchJSON != nil, nil
+	return data != nil, nil
 }
 
-// TransferCustody transfers a batch to another organization.
+// TransferCustody records a handoff between business organizations.
+// Fabric MSP identity remains separate from the business custodian.
 func (s *RoutenyllContract) TransferCustody(
 	ctx contractapi.TransactionContextInterface,
 	batchID string,
-	newCustodian string,
+	newCustodianOrgID string,
 	notes string,
 ) error {
-	if newCustodian == "" {
-		return fmt.Errorf("new custodian is required")
-	}
-
 	batch, err := s.ReadBatch(ctx, batchID)
 	if err != nil {
 		return err
@@ -139,16 +290,15 @@ func (s *RoutenyllContract) TransferCustody(
 	if err != nil {
 		return fmt.Errorf("failed to identify organization: %w", err)
 	}
-
 	if batch.CurrentCustodian != clientMSP {
-		return fmt.Errorf("only the current custodian can transfer this batch")
+		return fmt.Errorf("only the current Fabric custodian can transfer this batch")
 	}
 
-	if newCustodian != "Org1MSP" && newCustodian != "Org2MSP" {
-		return fmt.Errorf("receiving organization is not recognized")
+	recipient, err := s.ReadOrganization(ctx, newCustodianOrgID)
+	if err != nil {
+		return err
 	}
-
-	if newCustodian == clientMSP {
+	if recipient.ID == batch.CurrentCustodianOrgID {
 		return fmt.Errorf("batch is already held by this organization")
 	}
 
@@ -157,10 +307,17 @@ func (s *RoutenyllContract) TransferCustody(
 		return fmt.Errorf("failed to get transaction timestamp: %w", err)
 	}
 
+	fromName := batch.CurrentCustodianOrgName
+	if fromName == "" {
+		fromName = batch.CurrentCustodian
+	}
+
 	record := CustodyRecord{
 		BatchID:          batchID,
-		FromOrganization: clientMSP,
-		ToOrganization:   newCustodian,
+		FromOrganization: fromName,
+		ToOrganization:   recipient.Name,
+		FromOrgID:        batch.CurrentCustodianOrgID,
+		ToOrgID:          recipient.ID,
 		Timestamp:        timestamp.AsTime().UTC().Format("2006-01-02T15:04:05Z"),
 		TransactionID:    ctx.GetStub().GetTxID(),
 		Notes:            notes,
@@ -178,23 +335,22 @@ func (s *RoutenyllContract) TransferCustody(
 	if err != nil {
 		return fmt.Errorf("failed to create custody history key: %w", err)
 	}
-
-	err = ctx.GetStub().PutState(historyKey, recordJSON)
-	if err != nil {
+	if err := ctx.GetStub().PutState(historyKey, recordJSON); err != nil {
 		return fmt.Errorf("failed to save custody record: %w", err)
 	}
 
-	batch.CurrentCustodian = newCustodian
+	batch.CurrentCustodianOrgID = recipient.ID
+	batch.CurrentCustodianOrgName = recipient.Name
+	// This is the Fabric transaction signer, not the business organization ID.
+	batch.CurrentCustodian = clientMSP
 
-	batchJSON, err := json.Marshal(batch)
+	updated, err := json.Marshal(batch)
 	if err != nil {
 		return fmt.Errorf("failed to serialize updated batch: %w", err)
 	}
-
-	return ctx.GetStub().PutState(batchID, batchJSON)
+	return ctx.GetStub().PutState(batchID, updated)
 }
 
-// GetBatchHistory returns all custody transfers for a batch.
 func (s *RoutenyllContract) GetBatchHistory(
 	ctx contractapi.TransactionContextInterface,
 	batchID string,
@@ -207,44 +363,31 @@ func (s *RoutenyllContract) GetBatchHistory(
 		return nil, fmt.Errorf("batch %s does not exist", batchID)
 	}
 
-	iterator, err := ctx.GetStub().GetStateByPartialCompositeKey(
-		"custody",
-		[]string{batchID},
-	)
+	iterator, err := ctx.GetStub().GetStateByPartialCompositeKey("custody", []string{batchID})
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve custody history: %w", err)
 	}
 	defer iterator.Close()
 
 	var records []*CustodyRecord
-
 	for iterator.HasNext() {
 		entry, err := iterator.Next()
 		if err != nil {
 			return nil, fmt.Errorf("failed to read custody record: %w", err)
 		}
-
 		var record CustodyRecord
 		if err := json.Unmarshal(entry.Value, &record); err != nil {
 			return nil, fmt.Errorf("failed to decode custody record: %w", err)
 		}
-
 		records = append(records, &record)
 	}
 
-	sortCustodyRecordsNewestFirst(records)
-
-	return records, nil
-}
-
-// sortCustodyRecordsNewestFirst sorts custody records by descending timestamp.
-func sortCustodyRecordsNewestFirst(records []*CustodyRecord) {
 	sort.Slice(records, func(i, j int) bool {
 		return records[i].Timestamp > records[j].Timestamp
 	})
+	return records, nil
 }
 
-// GetAllBatches returns all registered batches.
 func (s *RoutenyllContract) GetAllBatches(
 	ctx contractapi.TransactionContextInterface,
 ) ([]*Batch, error) {
@@ -255,15 +398,14 @@ func (s *RoutenyllContract) GetAllBatches(
 	defer iterator.Close()
 
 	var batches []*Batch
-
 	for iterator.HasNext() {
 		entry, err := iterator.Next()
 		if err != nil {
 			return nil, fmt.Errorf("failed to read ledger entry: %w", err)
 		}
 
-		// Composite keys begin with a null byte.
-		if strings.HasPrefix(entry.Key, string(rune(0))) {
+		if strings.HasPrefix(entry.Key, string(rune(0))) ||
+			strings.HasPrefix(entry.Key, "ORG-") {
 			continue
 		}
 
@@ -271,9 +413,14 @@ func (s *RoutenyllContract) GetAllBatches(
 		if err := json.Unmarshal(entry.Value, &batch); err != nil {
 			return nil, fmt.Errorf("failed to decode batch: %w", err)
 		}
-
 		batches = append(batches, &batch)
 	}
-
 	return batches, nil
+}
+
+// sortCustodyRecordsNewestFirst sorts custody records by newest timestamp first.
+func sortCustodyRecordsNewestFirst(records []*CustodyRecord) {
+	sort.Slice(records, func(i, j int) bool {
+		return records[i].Timestamp > records[j].Timestamp
+	})
 }

@@ -2,7 +2,6 @@ const fs = require("fs");
 const path = require("path");
 
 const sessionsDirectory = path.join(__dirname, "../data/sessions");
-const SESSION_TIMEOUT = 30 * 60 * 1000;
 
 function getActivityPath(sessionId) {
     if (
@@ -58,26 +57,24 @@ function readActivity(sessionId) {
         return activity;
     }
 
-    const lastActivity = Date.parse(activity.lastActivityAt || "");
-
-    if (
-        !Number.isFinite(lastActivity) ||
-        Date.now() - lastActivity >= SESSION_TIMEOUT
-    ) {
-        activity = createEmptyActivity();
-    } else {
-        activity.organizations ??= [];
-        activity.events ??= [];
-        activity.registeredBatches ??= [];
-        activity.custodyTransfers ??= [];
-        activity.lastActivityAt = new Date().toISOString();
-    }
+    activity.organizations ??= [];
+    activity.events ??= [];
+    activity.registeredBatches ??= [];
+    activity.custodyTransfers ??= [];
+    activity.lastActivityAt = new Date().toISOString();
 
     saveActivity(sessionId, activity);
     return activity;
 }
 
-function recordBatch(sessionId, batchId, productName, origin) {
+function recordBatch(
+    sessionId,
+    batchId,
+    productName,
+    origin,
+    originOrgId,
+    originOrgName
+) {
     const activity = readActivity(sessionId);
     const recordedAt = new Date().toISOString();
 
@@ -85,6 +82,8 @@ function recordBatch(sessionId, batchId, productName, origin) {
         batchId,
         productName,
         origin,
+        originOrgId,
+        originOrgName,
         recordedAt
     });
 
@@ -92,7 +91,7 @@ function recordBatch(sessionId, batchId, productName, origin) {
         type: "batch_registered",
         title: "Batch registered",
         batchId,
-        description: productName,
+        description: `${productName} · Origin manufacturer: ${originOrgName}`,
         recordedAt
     });
 
@@ -102,8 +101,10 @@ function recordBatch(sessionId, batchId, productName, origin) {
 function recordTransfer(
     sessionId,
     batchId,
-    previousCustodian,
-    newCustodian,
+    previousCustodianOrgId,
+    previousCustodianOrgName,
+    newCustodianOrgId,
+    newCustodianOrgName,
     notes
 ) {
     const activity = readActivity(sessionId);
@@ -111,8 +112,10 @@ function recordTransfer(
 
     activity.custodyTransfers.push({
         batchId,
-        previousCustodian,
-        newCustodian,
+        previousCustodianOrgId,
+        previousCustodianOrgName,
+        newCustodianOrgId,
+        newCustodianOrgName,
         notes,
         recordedAt
     });
@@ -121,8 +124,10 @@ function recordTransfer(
         type: "custody_transferred",
         title: "Custody transferred",
         batchId,
-        previousCustodian,
-        newCustodian,
+        previousCustodianOrgId,
+        previousCustodianOrgName,
+        newCustodianOrgId,
+        newCustodianOrgName,
         description: notes,
         recordedAt
     });

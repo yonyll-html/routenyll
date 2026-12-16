@@ -6,27 +6,63 @@ const crypto = require("crypto");
 
 const testNetwork = path.resolve(__dirname, "../../../fabric-samples/test-network");
 
-const identityDirectory = path.join(
-    testNetwork,
-    "organizations/peerOrganizations/org1.example.com/users/Admin@org1.example.com/msp"
-);
+const organizations = {
+    Org1MSP: {
+        domain: "org1.example.com",
+        peerEndpoint: process.env.FABRIC_PEER_ENDPOINT || "localhost:7051",
+        peerHostAlias: process.env.FABRIC_PEER_HOST_ALIAS || "peer0.org1.example.com"
+    },
+    Org2MSP: {
+        domain: "org2.example.com",
+        peerEndpoint: "localhost:9051",
+        peerHostAlias: "peer0.org2.example.com"
+    }
+};
 
-const peerTlsDirectory = path.join(
-    testNetwork,
-    "organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls"
-);
+function connectToFabric(mspId = process.env.FABRIC_MSP_ID || "Org1MSP") {
+    const organization = organizations[mspId];
 
-function connectToFabric() {
-    const credentials = fs.readFileSync(
-        path.join(identityDirectory, "signcerts/Admin@org1.example.com-cert.pem")
+    if (!organization) {
+        throw new Error("Unsupported Fabric organization.");
+    }
+
+    const userMspDirectory = path.join(
+        testNetwork,
+        "organizations",
+        "peerOrganizations",
+        organization.domain,
+        "users",
+        `Admin@${organization.domain}`,
+        "msp"
     );
 
-    const privateKeyFile = fs.readdirSync(
-        path.join(identityDirectory, "keystore")
-    )[0];
+    const peerTlsDirectory = path.join(
+        testNetwork,
+        "organizations",
+        "peerOrganizations",
+        organization.domain,
+        "peers",
+        `peer0.${organization.domain}`,
+        "tls"
+    );
+
+    const credentials = fs.readFileSync(
+        path.join(
+            userMspDirectory,
+            "signcerts",
+            `Admin@${organization.domain}-cert.pem`
+        )
+    );
+
+    const privateKeyDirectory = path.join(userMspDirectory, "keystore");
+    const privateKeyFile = fs.readdirSync(privateKeyDirectory)[0];
+
+    if (!privateKeyFile) {
+        throw new Error(`No signing key found for ${mspId}.`);
+    }
 
     const privateKeyPem = fs.readFileSync(
-        path.join(identityDirectory, "keystore", privateKeyFile)
+        path.join(privateKeyDirectory, privateKeyFile)
     );
 
     const tlsRootCert = fs.readFileSync(
@@ -34,26 +70,24 @@ function connectToFabric() {
     );
 
     const client = new grpc.Client(
-        process.env.FABRIC_PEER_ENDPOINT,
+        organization.peerEndpoint,
         grpc.credentials.createSsl(tlsRootCert),
         {
-            "grpc.ssl_target_name_override": process.env.FABRIC_PEER_HOST_ALIAS,
-            "grpc.default_authority": process.env.FABRIC_PEER_HOST_ALIAS
+            "grpc.ssl_target_name_override": organization.peerHostAlias,
+            "grpc.default_authority": organization.peerHostAlias
         }
     );
 
-    const gateway = fabricGateway.connect({
+    return fabricGateway.connect({
         client,
         identity: {
-            mspId: process.env.FABRIC_MSP_ID,
+            mspId,
             credentials
         },
         signer: fabricGateway.signers.newPrivateKeySigner(
             crypto.createPrivateKey(privateKeyPem)
         )
     });
-
-    return gateway;
 }
 
 module.exports = { connectToFabric };

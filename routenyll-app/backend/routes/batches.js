@@ -1,5 +1,6 @@
 const express = require("express");
 const { connectToFabric } = require("../services/fabric");
+const { friendlyFabricMessage } = require("../services/friendly-error");
 const {
     readActivity,
     recordBatch,
@@ -8,219 +9,316 @@ const {
 
 const router = express.Router();
 
-// Return counts for this browser session.
-router.get("/activity-counts", (req, res) => {
-    try {
-        const activity = readActivity(req.sessionId);
+const CHANNEL = process.env.FABRIC_CHANNEL || "mychannel";
+const CONTRACT = process.env.FABRIC_CHAINCODE || "routenyll";
 
-        res.json({
-            totalBatches: activity.registeredBatches.length,
-            custodyTransfers: activity.custodyTransfers.length
-        });
-    } catch (error) {
-        console.error("Activity count query failed:", error.message);
-        res.status(500).json({
-            error: "Unable to retrieve activity counts."
-        });
+function sessionOwnsBatch(sessionId, batchId) {
+    const activity = readActivity(sessionId);
+
+    return activity.registeredBatches.some(
+        batch => batch.batchId === batchId
+    );
+}
+
+function parseResult(result) {
+    if (!result || result.length === 0) return null;
+
+    return JSON.parse(Buffer.from(result).toString("utf8"));
+}
+
+async function withContract(callback) {
+    const gateway = await connectToFabric();
+
+    try {
+        const network = gateway.getNetwork(CHANNEL);
+        const contract = network.getContract(CONTRACT);
+
+        return await callback(contract);
+    } finally {
+        gateway.close();
     }
+}
+
+// Session-private activity counts.
+router.get("/activity-counts", (req, res) => {
+    const activity = readActivity(req.sessionId);
+
+    res.json({
+        registeredBatches: activity.registeredBatches.length,
+        custodyTransfers: activity.custodyTransfers.length
+    });
 });
 
-// Register a batch through Routenyll.
+// Register a batch using a ledger-backed Manufacturer organization.
 router.post("/", async (req, res) => {
-    let gateway;
+    const {
+        batchId,
+        productName,
+        origin,
+        originOrgId
+    } = req.body;
+
+    if (
+        !batchId?.trim() ||
+        !productName?.trim() ||
+        !origin?.trim() ||
+        !originOrgId?.trim()
+    ) {
+        return res.status(400).json({
+            error: "Batch ID, product name, origin, and manufacturer are required."
+        });
+    }
 
     try {
-        const { batchId, productName, origin } = req.body;
+        const result = await withContract(async contract => {
+            const organizationResult = await contract.evaluateTransaction(
+                "ReadOrganization",
+                originOrgId
+            );
 
-        if (![batchId, productName, origin].every(
-            value => typeof value === "string" && value.trim()
-        )) {
-            return res.status(400).json({
-                error: "Batch ID, product name, and origin are required."
-            });
-        }
+            const organization = parseResult(organizationResult);
 
-        gateway = connectToFabric();
+            if (!organization || organization.orgType !== "Manufacturer") {
+                const error = new Error(
+                    "The selected origin organization must be a Manufacturer."
+                );
+                error.status = 400;
+                throw error;
+            }
 
-        const network = gateway.getNetwork(process.env.FABRIC_CHANNEL);
-        const contract = network.getContract(process.env.FABRIC_CHAINCODE);
+            await contract.submitTransaction(
+                "RegisterBatch",
+                batchId.trim(),
+                productName.trim(),
+                originOrgId,
+                origin.trim()
+            );
 
-        await contract.submitTransaction(
-            "RegisterBatch",
-            batchId.trim(),
-            productName.trim(),
-            origin.trim()
-        );
+            return organization;
+        });
 
         recordBatch(
             req.sessionId,
             batchId.trim(),
             productName.trim(),
-            origin.trim()
+            origin.trim(),
+            result.id,
+            result.name
         );
 
         res.status(201).json({
             message: "Batch registered successfully.",
-            batchId: batchId.trim()
+            batchId: batchId.trim(),
+            originOrgId: result.id,
+            originOrgName: result.name
         });
     } catch (error) {
-        console.error("Batch registration failed:", error.message);
-        res.status(500).json({
-            error: "Batch registration failed. Check the Fabric transaction."
+        console.error("Batch registration failed:", error);
+
+        res.status(error.status || (/already exists/i.test(error.message) ? 409 : 400)).json({
+            error: friendlyFabricMessage(error, "Unable to register batch. Please try again.")
         });
-    } finally {
-        if (gateway) gateway.close();
     }
 });
 
-// Transfer custody through Routenyll.
+// Transfer custody to another ledger-backed organization.
 router.post("/:batchId/transfers", async (req, res) => {
-    let gateway;
+    const { batchId } = req.params;
+    const { newCustodianOrgId, notes = "" } = req.body;
+
+    if (!newCustodianOrgId?.trim()) {
+        return res.status(400).json({
+            error: "A receiving organization is required."
+        });
+    }
+
+    if (!sessionOwnsBatch(req.sessionId, batchId)) {
+        return res.status(404).json({
+            error: "Batch not found in this workspace."
+        });
+    }
 
     try {
-        const { newCustodian, notes } = req.body;
-        const batchId = req.params.batchId;
+        const result = await withContract(async contract => {
+            const batchResult = await contract.evaluateTransaction(
+                "ReadBatch",
+                batchId
+            );
 
-        if (typeof newCustodian !== "string" || !newCustodian.trim()) {
-            return res.status(400).json({
-                error: "A new custodian is required."
-            });
-        }
+            const batch = parseResult(batchResult);
 
-        gateway = connectToFabric();
+            if (!batch) {
+                const error = new Error("Batch not found on the ledger.");
+                error.status = 404;
+                throw error;
+            }
 
-        const network = gateway.getNetwork(process.env.FABRIC_CHANNEL);
-        const contract = network.getContract(process.env.FABRIC_CHAINCODE);
+            const organizationResult = await contract.evaluateTransaction(
+                "ReadOrganization",
+                newCustodianOrgId
+            );
 
-        const batchResult = await contract.evaluateTransaction(
-            "ReadBatch",
-            batchId
-        );
+            const organization = parseResult(organizationResult);
 
-        const currentBatch = JSON.parse(
-            Buffer.from(batchResult).toString("utf8")
-        );
+            if (!organization) {
+                const error = new Error("Receiving organization not found.");
+                error.status = 404;
+                throw error;
+            }
 
-        const previousCustodian = currentBatch.currentCustodian;
+            if (batch.currentCustodianOrgId === organization.id) {
+                const error = new Error(
+                    "The receiving organization already has custody."
+                );
+                error.status = 400;
+                throw error;
+            }
 
-        if (!previousCustodian) {
-            throw new Error("Unable to determine the current custodian.");
-        }
+            await contract.submitTransaction(
+                "TransferCustody",
+                batchId,
+                organization.id,
+                notes.trim()
+            );
 
-        const transferNotes =
-            typeof notes === "string" ? notes.trim() : "";
-
-        await contract.submitTransaction(
-            "TransferCustody",
-            batchId,
-            newCustodian.trim(),
-            transferNotes
-        );
+            return {
+                batch,
+                organization
+            };
+        });
 
         recordTransfer(
             req.sessionId,
             batchId,
-            previousCustodian,
-            newCustodian.trim(),
-            transferNotes
+            result.batch.currentCustodianOrgId || "",
+            result.batch.currentCustodianOrgName || result.batch.originOrgName || "Unknown",
+            result.organization.id,
+            result.organization.name,
+            notes.trim()
         );
 
-        res.status(201).json({
+        res.json({
             message: "Custody transferred successfully.",
             batchId,
-            previousCustodian,
-            newCustodian: newCustodian.trim()
+            previousCustodianOrgName:
+                result.batch.currentCustodianOrgName ||
+                result.batch.originOrgName ||
+                "Unknown",
+            newCustodianOrgId: result.organization.id,
+            newCustodianOrgName: result.organization.name
         });
     } catch (error) {
         console.error("Custody transfer failed:", error);
 
-        const notFound =
-            error.message.toLowerCase().includes("does not exist") ||
-            error.message.toLowerCase().includes("not found");
+        const status =
+            error.status ||
+            (/Batch .* does not exist|Batch not found/i.test(error.message)
+                ? 404
+                : 400);
 
-        res.status(notFound ? 404 : 500).json({
-            error: notFound
-                ? "Batch not found on the Fabric ledger."
-                : "Custody transfer failed. Check the Fabric transaction."
+        res.status(status).json({
+            error: friendlyFabricMessage(error, "Unable to transfer custody. Please try again.")
         });
-    } finally {
-        if (gateway) gateway.close();
     }
 });
 
-// Return all batches stored on the Fabric ledger.
+// Only return batches registered in this browser session.
 router.get("/", async (req, res) => {
-    let gateway;
-
-    try {
-        gateway = connectToFabric();
-
-        const network = gateway.getNetwork(process.env.FABRIC_CHANNEL);
-        const contract = network.getContract(process.env.FABRIC_CHAINCODE);
-
-        const result = await contract.evaluateTransaction("GetAllBatches");
-
-        const allBatches = JSON.parse(
-            Buffer.from(result).toString("utf8")
-        );
-
-        res.json(allBatches);
-    } catch (error) {
-        console.error("Batch query failed:", error.message);
-        res.status(500).json({
-            error: "Unable to retrieve batches from Fabric."
-        });
-    } finally {
-        if (gateway) gateway.close();
-    }
-});
-
-// Return transfer count for this browser session.
-router.get("/transfer-count", (req, res) => {
     try {
         const activity = readActivity(req.sessionId);
 
+        const batches = await withContract(async contract => {
+            const result = await contract.evaluateTransaction("GetAllBatches");
+            const allBatches = parseResult(result) || [];
+
+            const ownedIds = new Set(
+                activity.registeredBatches.map(batch => batch.batchId)
+            );
+
+            return allBatches.filter(batch => ownedIds.has(batch.batchId));
+        });
+
         res.json({
-            transferCount: activity.custodyTransfers.length
+            count: batches.length,
+            batches
         });
     } catch (error) {
-        console.error("Transfer count query failed:", error.message);
+        console.error("Unable to fetch batches:", error);
+
         res.status(500).json({
-            error: "Unable to retrieve transfer count."
+            error: "Unable to fetch batches."
         });
     }
 });
 
-// Retrieve any batch stored on the Fabric ledger.
-router.get("/:batchId", async (req, res) => {
-    let gateway;
+router.get("/transfer-count", (req, res) => {
+    const activity = readActivity(req.sessionId);
+
+    res.json({
+        count: activity.custodyTransfers.length
+    });
+});
+
+// Private session history.
+router.get("/:batchId/history", async (req, res) => {
+    const { batchId } = req.params;
+
+    if (!sessionOwnsBatch(req.sessionId, batchId)) {
+        return res.status(404).json({
+            error: "Batch not found in this workspace."
+        });
+    }
 
     try {
-        gateway = connectToFabric();
+        const history = await withContract(async contract => {
+            const result = await contract.evaluateTransaction(
+                "GetBatchHistory",
+                batchId
+            );
 
-        const network = gateway.getNetwork(process.env.FABRIC_CHANNEL);
-        const contract = network.getContract(process.env.FABRIC_CHAINCODE);
-
-        const result = await contract.evaluateTransaction(
-            "ReadBatch",
-            req.params.batchId
-        );
-
-        res.json(JSON.parse(Buffer.from(result).toString("utf8")));
-    } catch (error) {
-        console.error("Batch query failed:", error.message);
-
-        const notFound =
-            error.message.toLowerCase().includes("does not exist") ||
-            error.message.toLowerCase().includes("not found");
-
-        res.status(notFound ? 404 : 500).json({
-            error: notFound
-                ? "Batch not found on the Fabric ledger."
-                : "Unable to retrieve batch from Fabric."
+            return parseResult(result) || [];
         });
-    } finally {
-        if (gateway) gateway.close();
+
+        res.json({
+            batchId,
+            history
+        });
+    } catch (error) {
+        console.error("Unable to fetch batch history:", error);
+
+        res.status(500).json({
+            error: "Unable to fetch batch history."
+        });
+    }
+});
+
+// Private session batch details.
+router.get("/:batchId", async (req, res) => {
+    const { batchId } = req.params;
+
+    if (!sessionOwnsBatch(req.sessionId, batchId)) {
+        return res.status(404).json({
+            error: "Batch not found in this workspace."
+        });
+    }
+
+    try {
+        const batch = await withContract(async contract => {
+            const result = await contract.evaluateTransaction(
+                "ReadBatch",
+                batchId
+            );
+
+            return parseResult(result);
+        });
+
+        res.json({ batch });
+    } catch (error) {
+        console.error("Unable to fetch batch:", error);
+
+        res.status(500).json({
+            error: "Unable to fetch batch."
+        });
     }
 });
 

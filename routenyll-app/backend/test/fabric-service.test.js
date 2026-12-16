@@ -162,7 +162,10 @@ test("connectToFabric throws when the private key is missing", () => {
     try {
         assert.throws(
             () => connectToFabric(),
-            TypeError
+            {
+                name: "Error",
+                message: "No signing key found for Org1MSP."
+            }
         );
     } finally {
         mock.restoreAll();

@@ -1,77 +1,180 @@
 const express = require("express");
 const crypto = require("crypto");
-const {
-    readActivity,
-    recordOrganization
-} = require("../services/activity");
+const { connectToFabric } = require("../services/fabric");
 
 const router = express.Router();
 
-// Retrieve organizations created during this browser session.
-router.get("/", (req, res) => {
+const CHANNEL = "mychannel";
+const CONTRACT = "routenyll";
+const VALID_TYPES = ["Manufacturer", "Distributor", "Market"];
+
+function parseResult(result) {
+    const text = Buffer.from(result || []).toString("utf8").trim();
+
+    if (!text) {
+        return null;
+    }
+
     try {
-        const activity = readActivity(req.sessionId);
+        return JSON.parse(text);
+    } catch (error) {
+        throw new Error("Chaincode returned invalid JSON: " + text.slice(0, 200));
+    }
+}
+
+function publicOrganization(org) {
+    return {
+        id: org.id,
+        name: org.name,
+        country: org.country || "",
+        orgType: org.orgType,
+        createdAt: org.createdAt || "",
+        updatedAt: org.updatedAt || ""
+    };
+}
+
+function validateOrganization(body) {
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const country = typeof body.country === "string" ? body.country.trim() : "";
+    const orgType = typeof body.orgType === "string" ? body.orgType.trim() : "";
+
+    if (!name) {
+        return { error: "Organization name is required." };
+    }
+
+    if (!VALID_TYPES.includes(orgType)) {
+        return {
+            error: "Organization type must be Manufacturer, Distributor, or Market."
+        };
+    }
+
+    return { name, country, orgType };
+}
+
+async function withContract(callback) {
+    const gateway = connectToFabric();
+
+    try {
+        const network = gateway.getNetwork(CHANNEL);
+        const contract = network.getContract(CONTRACT);
+        return await callback(contract);
+    } finally {
+        gateway.close();
+    }
+}
+
+router.get("/", async (req, res) => {
+    try {
+        const organizations = await withContract(async contract => {
+            const result = await contract.evaluateTransaction("GetAllOrganizations");
+            const parsed = parseResult(result);
+
+            if (parsed === null) {
+                return [];
+            }
+
+            if (!Array.isArray(parsed)) {
+                throw new Error("Unexpected GetAllOrganizations response.");
+            }
+
+            return parsed;
+        });
 
         res.json({
-            count: activity.organizations.length,
-            organizations: activity.organizations
+            count: organizations.length,
+            organizations: organizations.map(publicOrganization)
         });
     } catch (error) {
-        console.error("Organization query failed:", error.message);
-        res.status(500).json({
-            error: "Unable to retrieve organizations."
+        console.error("Organization query failed:", error);
+        res.status(500).json({ error: "Unable to retrieve organizations." });
+    }
+});
+
+router.post("/", async (req, res) => {
+    const validated = validateOrganization(req.body || {});
+
+    if (validated.error) {
+        return res.status(400).json({ error: validated.error });
+    }
+
+    const organization = {
+        id: crypto.randomUUID(),
+        ...validated
+    };
+
+    try {
+        await withContract(contract =>
+            contract.submitTransaction(
+                "UpsertOrganization",
+                JSON.stringify(organization)
+            )
+        );
+
+        res.status(201).json({
+            message: "Organization registered on the Fabric ledger.",
+            organization: publicOrganization(organization)
+        });
+    } catch (error) {
+        console.error("Organization registration failed:", error);
+        const duplicate = /already exists/i.test(error.message);
+
+        res.status(duplicate ? 409 : 500).json({
+            error: duplicate
+                ? "An organization with this name already exists."
+                : "Unable to register organization."
         });
     }
 });
 
-// Register an organization for this browser session.
-router.post("/", (req, res) => {
+router.put("/:id", async (req, res) => {
+    const validated = validateOrganization(req.body || {});
+
+    if (validated.error) {
+        return res.status(400).json({ error: validated.error });
+    }
+
     try {
-        const { name, mspId, country } = req.body;
+        const updated = await withContract(async contract => {
+            const existingResult = await contract.evaluateTransaction(
+                "ReadOrganization",
+                req.params.id
+            );
 
-        if (
-            typeof name !== "string" ||
-            !name.trim() ||
-            typeof mspId !== "string" ||
-            !mspId.trim()
-        ) {
-            return res.status(400).json({
-                error: "Organization name and MSP ID are required."
-            });
-        }
+            const existing = parseResult(existingResult);
 
-        const activity = readActivity(req.sessionId);
+            if (!existing) {
+                throw new Error("Organization does not exist.");
+            }
 
-        const duplicate = activity.organizations.some(
-            organization =>
-                organization.mspId.toLowerCase() ===
-                mspId.trim().toLowerCase()
-        );
+            const organization = {
+                id: existing.id,
+                ...validated,
+                createdAt: existing.createdAt || ""
+            };
 
-        if (duplicate) {
-            return res.status(409).json({
-                error: "An organization with this MSP ID already exists."
-            });
-        }
+            await contract.submitTransaction(
+                "UpsertOrganization",
+                JSON.stringify(organization)
+            );
 
-        const organization = recordOrganization(req.sessionId, {
-            id: crypto.randomUUID(),
-            name: name.trim(),
-            mspId: mspId.trim(),
-            country: typeof country === "string" ? country.trim() : ""
+            return organization;
         });
 
-        const updatedActivity = readActivity(req.sessionId);
-
-        res.status(201).json({
-            message: "Organization registered successfully.",
-            organization,
-            count: updatedActivity.organizations.length
+        res.json({
+            message: "Organization updated on the Fabric ledger.",
+            organization: publicOrganization(updated)
         });
     } catch (error) {
-        console.error("Organization registration failed:", error.message);
-        res.status(500).json({
-            error: "Unable to register organizations."
+        console.error("Organization update failed:", error);
+        const missing = /does not exist/i.test(error.message);
+        const duplicate = /already exists/i.test(error.message);
+
+        res.status(missing ? 404 : duplicate ? 409 : 500).json({
+            error: missing
+                ? "Organization not found."
+                : duplicate
+                    ? "An organization with this name already exists."
+                    : "Unable to update organization."
         });
     }
 });

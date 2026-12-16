@@ -39,3 +39,11 @@ routenyll-app/backend/batch.batchId
 # Local chaincode deployment configuration
 routenyll-chaincode/chaincode1.env
 routenyll-chaincode/chaincode2.env
+
+# Local source backups
+*.before-*
+routenyll-app/tutorial-backup-*/
+
+# Generated chaincode binaries and deployment packages
+routenyll-chaincode/routenyll-chaincode-server-v*
+routenyll-chaincode/upgrade-v*/
