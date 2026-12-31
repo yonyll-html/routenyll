@@ -51,3 +51,4 @@ routenyll-chaincode/upgrade-v*/
 # Local Netlify folder
 .netlify
 *.bak
+.tools/
