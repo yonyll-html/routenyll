@@ -2,7 +2,7 @@
 
 **Blockchain-powered food supply-chain traceability.**
 
-POWERED BY THE NYLLNETWORK | Made with love by Nyll Technologies
+Powered by the NyllNetwork | Made with love by Nyll Technologies
 
 Routenyll is a food supply-chain traceability application built using **Hyperledger Fabric**. It demonstrates how permissioned blockchain technology can help track food products as they move between organizations, creating a shared, tamper-evident record of product registration and custody transfers.
 
