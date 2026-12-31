@@ -3,6 +3,6 @@
 
 [[redirects]]
   from = "/api/*"
-  to = "https://zimaos-1.tailbf76ea.ts.net/routenyll-api/api/:splat"
+  to = "https://zimaos-2.tailbf76ea.ts.net/routenyll-api/api/:splat"
   status = 200
   force = true
