@@ -1,0 +1,36 @@
+services:
+  routenyll-backend:
+    build:
+      context: ../..
+      dockerfile: routenyll-app/backend/Dockerfile
+    container_name: routenyll-backend
+    restart: unless-stopped
+    init: true
+    user: "999:1000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      FABRIC_PEER_ENDPOINT: peer0.org1.example.com:7051
+      FABRIC_ORG2_PEER_ENDPOINT: peer0.org2.example.com:9051
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/app/routenyll-app/backend/data
+      - ../../fabric-samples/test-network/organizations:/app/fabric-samples/test-network/organizations:ro
+    networks:
+      - fabric
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+
+networks:
+  fabric:
+    external: true
+    name: fabric_test

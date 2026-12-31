@@ -1368,3 +1368,61 @@ button,
         transition: none;
     }
 }
+
+
+/* Advanced analytics page spacing */
+.analytics-page {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+}
+
+.analytics-page .page-heading {
+    margin-bottom: 0;
+}
+
+.analytics-page .notice {
+    margin: 0;
+    padding: 16px 19px;
+}
+
+.analytics-page .stats-grid {
+    gap: 22px;
+    margin: 0;
+}
+
+.analytics-page .stat-card {
+    min-height: 130px;
+    padding: 25px;
+}
+
+.analytics-page .detail-grid {
+    gap: 24px;
+}
+
+.analytics-page .panel {
+    padding: 26px;
+}
+
+.analytics-page .panel-header {
+    margin-bottom: 25px;
+}
+
+@media (max-width: 700px) {
+    .analytics-page {
+        gap: 20px;
+    }
+
+    .analytics-page .stats-grid {
+        gap: 14px;
+    }
+
+    .analytics-page .stat-card {
+        min-height: 110px;
+        padding: 18px;
+    }
+
+    .analytics-page .panel {
+        padding: 20px;
+    }
+}

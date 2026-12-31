@@ -20,6 +20,14 @@ function sessionOwnsBatch(sessionId, batchId) {
     );
 }
 
+function sessionOwnsOrganization(sessionId, organizationId) {
+    const activity = readActivity(sessionId);
+
+    return activity.organizations.some(
+        organization => organization.id === organizationId
+    );
+}
+
 function parseResult(result) {
     if (!result || result.length === 0) return null;
 
@@ -66,6 +74,12 @@ router.post("/", async (req, res) => {
     ) {
         return res.status(400).json({
             error: "Batch ID, product name, origin, and manufacturer are required."
+        });
+    }
+
+    if (!sessionOwnsOrganization(req.sessionId, originOrgId)) {
+        return res.status(404).json({
+            error: "Manufacturer organization not found in this workspace."
         });
     }
 
@@ -135,6 +149,12 @@ router.post("/:batchId/transfers", async (req, res) => {
     if (!sessionOwnsBatch(req.sessionId, batchId)) {
         return res.status(404).json({
             error: "Batch not found in this workspace."
+        });
+    }
+
+    if (!sessionOwnsOrganization(req.sessionId, newCustodianOrgId)) {
+        return res.status(404).json({
+            error: "Receiving organization not found in this workspace."
         });
     }
 

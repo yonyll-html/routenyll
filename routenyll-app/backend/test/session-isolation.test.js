@@ -8,7 +8,9 @@ const sessionMiddleware = require("../services/session");
 const {
     readActivity,
     recordBatch,
-    recordTransfer
+    recordTransfer,
+    getAdvancedMode,
+    setAdvancedMode
 } = require("../services/activity");
 
 function runMiddleware(cookie = "") {
@@ -136,5 +138,40 @@ test("activity service rejects invalid session IDs", () => {
     assert.throws(
         () => readActivity("../invalid-session"),
         /Invalid session ID/
+    );
+});
+
+
+test("Advanced Mode is disabled by default", () => {
+    const sessionId = crypto.randomUUID();
+    assert.equal(getAdvancedMode(sessionId), false);
+});
+
+test("Advanced Mode preference persists for its browser", () => {
+    const sessionId = crypto.randomUUID();
+
+    setAdvancedMode(sessionId, true);
+    assert.equal(getAdvancedMode(sessionId), true);
+
+    setAdvancedMode(sessionId, false);
+    assert.equal(getAdvancedMode(sessionId), false);
+});
+
+test("Advanced Mode preferences are isolated between browsers", () => {
+    const sessionA = crypto.randomUUID();
+    const sessionB = crypto.randomUUID();
+
+    setAdvancedMode(sessionA, true);
+
+    assert.equal(getAdvancedMode(sessionA), true);
+    assert.equal(getAdvancedMode(sessionB), false);
+});
+
+test("Advanced Mode rejects non-boolean values", () => {
+    const sessionId = crypto.randomUUID();
+
+    assert.throws(
+        () => setAdvancedMode(sessionId, "true"),
+        /boolean/
     );
 });

@@ -14,7 +14,7 @@ const organizations = {
     },
     Org2MSP: {
         domain: "org2.example.com",
-        peerEndpoint: "localhost:9051",
+        peerEndpoint: process.env.FABRIC_ORG2_PEER_ENDPOINT || "localhost:9051",
         peerHostAlias: "peer0.org2.example.com"
     }
 };

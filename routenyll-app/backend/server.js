@@ -9,9 +9,11 @@ const { connectToFabric } = require("./services/fabric");
 const batchRoutes = require("./routes/batches");
 const organizationRoutes = require("./routes/organizations");
 const activityRoutes = require("./routes/activity");
+const settingsRoutes = require("./routes/settings");
+const advancedRoutes = require("./routes/advanced");
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json());
 
@@ -70,6 +72,8 @@ app.get("/api/health", async (req, res) => {
 app.use("/api/batches", batchRoutes);
 app.use("/api/organizations", organizationRoutes);
 app.use("/api/activity", activityRoutes);
+app.use("/api/settings", settingsRoutes);
+app.use("/api/advanced", advancedRoutes);
 
 app.listen(PORT, "0.0.0.0", () => {
     console.log(`Routenyll running at http://localhost:${PORT}`);

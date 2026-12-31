@@ -1,0 +1,8 @@
+[build]
+  publish = "routenyll-app/frontend"
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://zimaos-1.tailbf76ea.ts.net/routenyll-api/api/:splat"
+  status = 200
+  force = true

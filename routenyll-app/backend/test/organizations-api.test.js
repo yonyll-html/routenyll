@@ -215,16 +215,18 @@ test("duplicate organization names are rejected regardless of capitalization", a
     assert.equal(body.error, "An organization with this name already exists.");
 });
 
-test("organizations are shared between browser sessions", async () => {
+test("organizations are private to their creating browser session", async () => {
     const browserA = await createBrowser();
     const browserB = await createBrowser();
 
     const registration = await registerOrganization(browserA, {
-        name: "Shared Manufacturer",
+        name: "Private Manufacturer",
         orgType: "Manufacturer"
     });
 
     assert.equal(registration.status, 201);
+    const registered = await registration.json();
+    const organizationId = registered.organization.id;
 
     const responseA = await getOrganizations(browserA);
     const responseB = await getOrganizations(browserB);
@@ -233,8 +235,21 @@ test("organizations are shared between browser sessions", async () => {
     const bodyB = await responseB.json();
 
     assert.equal(bodyA.count, 1);
-    assert.equal(bodyB.count, 1);
-    assert.equal(bodyB.organizations[0].name, "Shared Manufacturer");
+    assert.equal(bodyA.organizations[0].name, "Private Manufacturer");
+    assert.equal(bodyB.count, 0);
+    assert.deepEqual(bodyB.organizations, []);
+
+    const deniedUpdate = await updateOrganization(browserB, organizationId, {
+        name: "Unauthorized Change",
+        orgType: "Distributor"
+    });
+
+    assert.equal(deniedUpdate.status, 404);
+    assert.deepEqual(ledger.get(organizationId), {
+        ...registered.organization,
+        createdAt: "2026-12-14T00:00:00.000Z",
+        updatedAt: "2026-12-14T00:00:00.000Z"
+    });
 });
 
 test("organization can be updated", async () => {

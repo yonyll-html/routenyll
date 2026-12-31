@@ -1,0 +1,5 @@
+FROM scratch
+WORKDIR /opt/routenyll
+COPY routenyll-chaincode-server-v5 /usr/local/bin/routenyll-chaincode-server
+EXPOSE 9999
+ENTRYPOINT ["/usr/local/bin/routenyll-chaincode-server"]

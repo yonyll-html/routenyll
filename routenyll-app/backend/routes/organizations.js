@@ -1,6 +1,10 @@
 const express = require("express");
 const crypto = require("crypto");
 const { connectToFabric } = require("../services/fabric");
+const {
+    readActivity,
+    recordOrganization
+} = require("../services/activity");
 
 const router = express.Router();
 
@@ -11,13 +15,11 @@ const VALID_TYPES = ["Manufacturer", "Distributor", "Market"];
 function parseResult(result) {
     const text = Buffer.from(result || []).toString("utf8").trim();
 
-    if (!text) {
-        return null;
-    }
+    if (!text) return null;
 
     try {
         return JSON.parse(text);
-    } catch (error) {
+    } catch {
         throw new Error("Chaincode returned invalid JSON: " + text.slice(0, 200));
     }
 }
@@ -63,26 +65,32 @@ async function withContract(callback) {
     }
 }
 
+// Each browser session sees only organizations it owns.
 router.get("/", async (req, res) => {
     try {
+        const activity = readActivity(req.sessionId);
+        const ownedIds = new Set(
+            activity.organizations.map(org => String(org.id))
+        );
+
         const organizations = await withContract(async contract => {
             const result = await contract.evaluateTransaction("GetAllOrganizations");
             const parsed = parseResult(result);
 
-            if (parsed === null) {
-                return [];
-            }
+            if (parsed === null) return [];
 
             if (!Array.isArray(parsed)) {
                 throw new Error("Unexpected GetAllOrganizations response.");
             }
 
-            return parsed;
+            return parsed
+                .filter(org => ownedIds.has(String(org.id)))
+                .map(publicOrganization);
         });
 
         res.json({
             count: organizations.length,
-            organizations: organizations.map(publicOrganization)
+            organizations
         });
     } catch (error) {
         console.error("Organization query failed:", error);
@@ -90,6 +98,7 @@ router.get("/", async (req, res) => {
     }
 });
 
+// New organizations are assigned to the creating browser session.
 router.post("/", async (req, res) => {
     const validated = validateOrganization(req.body || {});
 
@@ -110,6 +119,8 @@ router.post("/", async (req, res) => {
             )
         );
 
+        recordOrganization(req.sessionId, organization);
+
         res.status(201).json({
             message: "Organization registered on the Fabric ledger.",
             organization: publicOrganization(organization)
@@ -126,14 +137,24 @@ router.post("/", async (req, res) => {
     }
 });
 
+// Only the session that created an organization may update it.
 router.put("/:id", async (req, res) => {
-    const validated = validateOrganization(req.body || {});
-
-    if (validated.error) {
-        return res.status(400).json({ error: validated.error });
-    }
-
     try {
+        const activity = readActivity(req.sessionId);
+        const ownsOrganization = activity.organizations.some(
+            org => String(org.id) === String(req.params.id)
+        );
+
+        if (!ownsOrganization) {
+            return res.status(404).json({ error: "Organization not found." });
+        }
+
+        const validated = validateOrganization(req.body || {});
+
+        if (validated.error) {
+            return res.status(400).json({ error: validated.error });
+        }
+
         const updated = await withContract(async contract => {
             const existingResult = await contract.evaluateTransaction(
                 "ReadOrganization",

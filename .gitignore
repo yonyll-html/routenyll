@@ -47,3 +47,7 @@ routenyll-app/tutorial-backup-*/
 # Generated chaincode binaries and deployment packages
 routenyll-chaincode/routenyll-chaincode-server-v*
 routenyll-chaincode/upgrade-v*/
+
+# Local Netlify folder
+.netlify
+*.bak

@@ -1,0 +1,15 @@
+.git
+**/.git
+**/node_modules
+**/.env
+**/.env.*
+**/data
+**/test
+**/*.bak
+**/*.pem
+**/priv_sk
+**/server.key
+fabric-samples/
+routenyll-chaincode/
+scripts/
+.netlify/
