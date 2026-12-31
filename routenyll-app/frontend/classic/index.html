@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0a10">
+    <title>Routenyll — Supply Chain Intelligence</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <a href="#overview" class="brand" data-page="overview">
+            <div class="brand-icon"><i data-lucide="boxes"></i></div>
+            <span>routenyll<span class="brand-dot">.</span></span>
+        </a>
+
+        <div class="nav-label">WORKSPACE</div>
+        <nav class="nav-menu">
+            <a href="#overview" class="nav-link active" data-page="overview"><i data-lucide="layout-dashboard"></i><span>Overview</span></a>
+            <a href="#batches" class="nav-link" data-page="batches"><i data-lucide="package"></i><span>Batches</span></a>
+            <a href="#transfers" class="nav-link" data-page="transfers"><i data-lucide="arrow-left-right"></i><span>Transfers</span></a>
+            <a href="#activity" class="nav-link" data-page="activity"><i data-lucide="history"></i><span>Transaction history</span></a>
+            <a href="#organizations" class="nav-link" data-page="organizations"><i data-lucide="building-2"></i><span>Organizations</span></a>
+            <a href="#settings" class="nav-link" data-page="settings"><i data-lucide="settings"></i><span>Settings</span></a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <div class="network-card">
+                <div class="network-heading"><span class="status-dot" id="sidebar-status-dot"></span>Network status</div>
+                <div class="network-value">Hyperledger Fabric</div>
+                <div class="network-subtitle" id="sidebar-network-status">Checking connection...</div>
+            </div>
+            <div class="profile">
+                <div class="avatar">O1</div>
+                <div class="profile-info">
+                    <strong>Org1MSP</strong>
+                    <span>Backend identity</span>
+                </div>
+                <i data-lucide="shield-check"></i>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb-current">Overview</strong></div>
+            <div class="topbar-actions">
+                <div class="environment"><span class="status-dot"></span>Local environment</div>
+                <button class="icon-button" id="refresh-button" aria-label="Refresh data"><i data-lucide="refresh-cw"></i></button>
+            </div>
+        </header>
+
+        <section class="page-content" id="page-view">
+            <div class="loading-state">Loading Routenyll workspace...</div>
+        </section>
+
+        <footer class="page-footer">
+            <span>ROUTENYLL <span class="footer-dot">/</span> SUPPLY CHAIN INTELLIGENCE</span>
+            <span>Powered by Hyperledger Fabric</span>
+        </footer>
+    </main>
+</div>
+
+
+<div class="tutorial-overlay" id="tutorial-overlay" hidden>
+    <section class="tutorial-card" role="dialog" aria-modal="true"
+             aria-labelledby="tutorial-title">
+        <div class="tutorial-topline">
+            <span class="eyebrow">ROUTENYLL · GUIDED TOUR</span>
+            <button type="button" class="tutorial-skip" data-tutorial="skip">Skip tour</button>
+        </div>
+        <div class="tutorial-progress">
+            <div class="tutorial-progress-fill" id="tutorial-progress-fill"></div>
+        </div>
+        <div class="tutorial-step-count" id="tutorial-step-count"></div>
+        <h2 id="tutorial-title"></h2>
+        <p id="tutorial-description"></p>
+        <button type="button" class="secondary-button"
+                id="tutorial-advanced-toggle"
+                data-action="toggle-advanced-mode"
+                aria-pressed="false"
+                hidden>
+            Enable Advanced Mode
+        </button>
+        <div class="tutorial-actions">
+            <button type="button" class="secondary-button" id="tutorial-back" data-tutorial="back">Back</button>
+            <button type="button" class="primary-button" id="tutorial-next" data-tutorial="next">Next <span aria-hidden="true">→</span></button>
+        </div>
+    </section>
+</div>
+
+<div class="tutorial-notice" id="tutorial-notice" role="status" aria-live="polite" hidden>
+    <div class="tutorial-notice-title">Tutorial skipped</div>
+    <p>You can replay the guided tour anytime from Settings.</p>
+</div>
+
+<div class="modal-overlay" id="register-modal" hidden>
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="register-modal-title">
+        <div class="modal-header">
+            <div>
+                <div class="eyebrow">SUPPLY CHAIN MANAGEMENT</div>
+                <h2 id="register-modal-title">Register batch</h2>
+                <p>Create a new product batch on the Fabric ledger.</p>
+            </div>
+            <button type="button" class="modal-close" id="close-register-modal" aria-label="Close">&times;</button>
+        </div>
+        <form id="register-form">
+            <label for="batch-id">Batch ID</label>
+            <input id="batch-id" name="batchId" type="text" placeholder="e.g. COFFEE-2026-001" required maxlength="64">
+            <label for="product-name">Product name</label>
+            <input id="product-name" name="productName" type="text" placeholder="e.g. Organic Coffee Beans" required maxlength="120">
+            <label for="product-origin">Origin</label>
+            <input id="product-origin" name="origin" type="text" placeholder="e.g. Colombia" required maxlength="120">
+            <label for="manufacturer-organization">Manufacturer</label>
+            <select id="manufacturer-organization" name="manufacturerOrganizationId" required>
+                <option value="">Loading organizations...</option>
+            </select>
+            <p class="form-message" id="register-message" role="status" aria-live="polite"></p>
+            <div class="modal-actions">
+                <button type="button" class="secondary-button" id="cancel-register">Cancel</button>
+                <button type="submit" class="primary-button" id="submit-register">Register batch</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+<div class="modal-overlay" id="reset-demo-modal" hidden>
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="reset-demo-title">
+        <div class="modal-header">
+            <div>
+                <div class="eyebrow">DEMO ADMINISTRATION</div>
+                <h2 id="reset-demo-title">Restart demo environment</h2>
+                <p>Clear this browser's current demo view and start with a fresh workspace.</p>
+            </div>
+            <button type="button" class="modal-close" data-action="close-reset-demo" aria-label="Close">&times;</button>
+        </div>
+        <div class="settings-note">
+            <strong>Browser-only reset</strong>
+            <p>Existing batches, organizations, and activity will be hidden in this browser. Backend records and the Hyperledger Fabric ledger will not be deleted or modified.</p>
+        </div>
+        <div class="modal-actions">
+            <button type="button" class="secondary-button" data-action="close-reset-demo">Close</button>
+            <button type="button" class="primary-button" data-action="confirm-reset-demo">Restart demo</button>
+        </div>
+    </section>
+</div>
+
+<script src="js/organization-visibility.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

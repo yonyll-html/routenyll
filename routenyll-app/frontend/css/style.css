@@ -363,3 +363,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; transform: none !important
     .route li:last-child { padding-bottom: 0; }
     .route li:not(:last-child)::after { top: 16px; bottom: 0; left: 6px; right: auto; width: 2px; height: auto; }
 }
+
+
+/* Interface switch links */
+.interface-switch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}

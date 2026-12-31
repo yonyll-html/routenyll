@@ -721,6 +721,8 @@ async function renderSettings() {
                     `<button type="button" class="secondary-button" data-action="replay-tutorial">Replay tour</button>`)}
                 ${setting("Restart demo", "Hides current records in this browser. The ledger is not changed.",
                     `<button type="button" class="secondary-button" data-action="open-reset-demo">Restart demo</button>`)}
+                ${setting("Interface", "Return to the original Routenyll layout.",
+                    `<a class="secondary-button interface-switch" href="/classic/">Switch to Classic Interface</a>`)}
             </section>
             <section>
                 ${sectionHeading("Fabric connection", "Reported by the backend.")}
@@ -730,7 +732,7 @@ async function renderSettings() {
                     ["Chaincode", health.chaincode || "Set in backend"],
                     ["Signing identity", "Org1MSP"]
                 ])}
-                <p class="note">Batches, organizations and history show only what this browser session recorded, and expire after 30 minutes without activity. Org2MSP signing is not set up yet.</p>
+                <p class="note">Batches, organizations and history show only what this browser session recorded, and expire after 30 minutes without activity.</p>
             </section>
         </div>`;
 }
